@@ -5,7 +5,7 @@ description: Reclaim macOS storage using Mole plus Docker, package caches, build
 
 # Mac Space Cleanup
 
-Recover as much authorized, disposable storage as practical, carry cleanup through completion, and report the measured result. Mole is one component, not the entire workflow. Do not stop after listing candidates when the user asked to clean.
+Recover as much authorized, disposable storage as practical, including a deep project pass on cleanup and recurring runs. Carry cleanup through completion and report the measured result. Mole is one component, not the entire workflow. Do not stop after listing candidates when the user asked to clean.
 
 ## Setup
 
@@ -29,22 +29,23 @@ Follow explicit exclusions and deletions. If the user says an entire named works
 
 **Retain only Android SDK packages required by the selected projects and one usable emulator.** Derive versions from current manifests and dependency/plugin version catalogs each run; do not retain merely the numerically newest version or hardcode the versions from a previous cleanup. Preserve distinct pinned NDK/Build Tools versions when different apps need them, plus required supporting tools. Use the Android procedure in the recipes.
 
-If present, read `${XDG_CONFIG_HOME:-$HOME/.config}/mac-space-cleanup/profile.json` for local preferences. The profile stays outside the shared skill and must not be bundled when sharing. It can specify `android_projects` (a list of Android project-root paths) and `preferred_avd` (an existing AVD name). Expand `~` against the current home, resolve paths, and inspect the listed projects. An absent profile is normal: use the current user's named projects/current workspace; when project scope is unclear, clean independent caches and clarify project roots before SDK removal. A profile configures cleanup scope, but an audit remains read-only.
+If present, read `${XDG_CONFIG_HOME:-$HOME/.config}/mac-space-cleanup/profile.json` for local preferences. The profile stays outside the shared skill and must not be bundled when sharing. It can specify `android_projects` (a list of Android project-root paths), `preferred_avd` (an existing AVD name), and `cleanup_roots` (local project/container directories to scan deeply). Expand `~` against the current home, resolve paths, and inspect the listed projects. An absent profile is normal: use the current user's named projects/current workspace; when project scope is unclear, clean independent caches and clarify project roots before SDK removal. A profile configures cleanup scope, but an audit remains read-only.
 
 Keep the shared files free of usernames, local absolute paths, private project names, historical cleanup totals and one-time deletion authorizations. User instructions can update the defaults; do not silently widen the configured project scope.
 
 ## Measure, then target the largest areas
 
-1. Discover the actual host, user, installed Mole version, Docker context and available package tools. Use `Path.home()` or `$HOME`; do not hardcode another user's home. Discover real project roots from local preferences, the current workspace and manifests; include hidden agent workspace roots rather than only conventional `~/Projects` folders.
+1. Discover the actual host, user, installed Mole version, Docker context and available package tools. Use `Path.home()` or `$HOME`; do not hardcode another user's home. Discover real project roots from local preferences (`cleanup_roots`), the current workspace and manifests. Include nested `.claude/worktrees` and other agent checkouts inside those roots, plus existing local agent workspace roots. Do not expand to the entire home, cloud storage or personal folders by default.
 2. Save a before snapshot with `python3 scripts/storage_snapshot.py --output <run-dir>/before.json` (resolve script relative to this skill). The script is read-only. Use the same container for the after comparison.
 3. Read [cleanup-recipes.md](references/cleanup-recipes.md) for tool-specific commands and gaps. Start with fast inventories and focused `du -x -k -d 1` scans, then drill into the largest paths. Check existing `du` processes before launching scans. Avoid overlapping full-home/Data/projects/Library scans; use one traversal with saved output where possible. Do not recursively audit every small cache before taking action on known large candidates.
-4. Capture errors and distinguish unreadable locations from zero usage. Directory sizes overlap their child rows. Sparse file logical size, APFS clone allocation and `du` totals do not equal guaranteed recovered bytes. VM disks require allocated-size measurements. Time Machine snapshots and swap are separate from project files.
+4. Capture the initial SDK/AVD inventory before any deletion; missing components are not evidence of deletion by this run. Do not install a missing emulator solely for cleanup. Capture errors and distinguish unreadable locations from zero usage. Directory sizes overlap their child rows. Sparse file logical size, APFS clone allocation and `du` totals do not equal guaranteed recovered bytes. VM disks require allocated-size measurements. Time Machine snapshots and swap are separate from project files.
 
 ## Clean in useful order
 
 - Preview Mole `clean` and `purge` targets. Inspect significant unfamiliar targets, then run supported cleanup within scope. Mole's project roots may need explicit configuration; changing that persistent config is optional and should be stated. Follow installed behavior, not assumptions about a newer release.
 - Clean unused Docker images/build cache on the local daemon. For maximum reclamation, clean each relevant local builder cache, not just one selected builder. Preserve running workloads, persisted volumes and valuable stopped-container data unless removal is authorized.
 - Clean large package caches and generated outputs in idle projects. Include Yarn/npm/pnpm, Python/uv, Gradle, Homebrew, VS Code/Cursor update downloads and project .next/build caches when present. Prefer native cleanup commands. Avoid deleting the same cache twice through Mole and another tool.
+- Run the [deep project cleanup procedure](references/deep-project-cleanup.md) across configured local roots, including nested agent worktrees. Remove only verified reproducible generated files in idle checkouts, preserve source and Git state, and re-check activity immediately before each repository group. Do not stop after cleaning the top-level agent roots.
 - Review stale agent/CI workspaces and Git worktrees missed by Mole. Prune nonexistent Git registrations. For otherwise disposable worktrees, retain unique commits and changed files before removal unless the user explicitly authorizes discarding them. Use managed worktree APIs for managed Codex checkouts, and Git commands for ordinary worktrees.
 - Prune obsolete Android packages/emulators using the configured project requirements and one-emulator policy. Continue with large conditional candidates: Conda environments, models, installer files and abandoned temporary VM/browser copies. Re-check relevance and use native managers where practical. Missing tools should lead to a scoped alternative or a recorded skip, not an unsolicited install/update.
 
@@ -57,5 +58,7 @@ Use Mole previews as discovery, not proof that all listed data is expendable. Do
 Wait for deletion/prune commands to complete. Verify removed paths are absent, native inventories changed, protected paths remain where relevant, and all errors are resolved or reported. Collect `after.json` with the snapshot helper. Calculate net recovered bytes from the same APFS container's free capacity; report decimal GB and GiB. Other live tasks and swap can change the result.
 
 If Docker reports reclaimed space but the host file remains large, measure allocated Docker.raw blocks again after a short bounded interval. Do not equate Docker's internal reclaim estimate with host recovery or delete its VM disk. Explain any remaining mismatch.
+
+Report dependency restoration needed for cleaned idle projects (for example, `yarn install` or `uv sync`). Treat regenerated caches or concurrent source changes as live activity: record them, do not repeatedly erase them or revert work.
 
 Save a compact report under the current task's outputs directory with before/after storage, actions, skips, preserved changes/recovery paths, and limitations. Keep detailed logs in work/. For a read-only audit, report concrete candidates and do not perform mutation. For cleanup, continue until authorized candidates are handled; if only data requiring a decision remains, state that clearly with measured sizes.
