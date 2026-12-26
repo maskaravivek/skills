@@ -12,6 +12,7 @@ import tempfile
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--cleanup-root', action='append', help='Existing local project/container directory for deep cleanup; repeat for each root')
     parser.add_argument('--android-project', action='append', help='Android Gradle root; repeat for each project')
     parser.add_argument('--preferred-avd', help='Name of an existing emulator to retain')
     parser.add_argument('--config-dir', type=Path, help='Override local profile directory')
@@ -31,6 +32,18 @@ def main():
         parser.error(f'Cannot read existing profile: {error}')
     if not isinstance(profile, dict):
         parser.error('Existing profile must be a JSON object')
+    if args.cleanup_root is not None:
+        roots = []
+        for value in args.cleanup_root:
+            candidate = Path(value).expanduser()
+            root = candidate.resolve()
+            if not root.is_dir() or root.samefile(Path('/')) or root.samefile(Path.home()):
+                parser.error(f'Choose an existing project/container directory, not home or filesystem root: {candidate}')
+            if any(part.casefold() in ('mobile documents', 'com~apple~clouddocs', 'cloudstorage') for part in (*candidate.parts, *root.parts)):
+                parser.error(f'Keep cleanup roots outside cloud storage: {candidate}')
+            if str(root) not in roots:
+                roots.append(str(root))
+        profile['cleanup_roots'] = roots
     if args.android_project is not None:
         roots = []
         for value in args.android_project:
